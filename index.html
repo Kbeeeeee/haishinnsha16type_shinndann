@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>配信者タイプ診断 | 完全版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        /* --- デザイン設定 --- */
+        body {
+            font-family: "Helvetica Neue", Arial, sans-serif;
+            background-color: #f0f4f8;
+            color: #333;
+            text-align: center;
+            padding: 20px;
+            margin: 0;
+            /* スマホでの横揺れ防止 */
+            overflow-x: hidden;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            overflow: hidden; /* 角丸からはみ出さないように */
+        }
+        h1 { color: #2c3e50; font-size: 22px; margin-bottom: 10px; }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            margin: 12px 0;
+            background-color: #3498db;
+            color: white;
+            border: none;
+            border-radius: 50px; /* 丸っこく */
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.3s;
+        }
+        .btn:active { transform: scale(0.98); }
+        .hidden { display: none; }
+        
+        /* 画像スタイル */
+        .result-img {
+            width: 100%;
+            max-width: 350px;
+            height: auto;
+            border-radius: 12px;
+            margin: 10px 0;
+            border: 4px solid #333; /* 浮世絵っぽく枠線を太く */
+            background-color: #fff;
+        }
+
+        /* 結果画面のレイアウト */
+        #result-content-area {
+            padding: 10px;
+            background: white; /* 保存時に背景が白くなるように */
+        }
+        .type-code { color: #e74c3c; font-weight: bold; font-size: 1.2em; letter-spacing: 2px; }
+        .type-name { font-size: 2em; margin: 5px 0 15px; font-weight: 900; line-height: 1.2; }
+        .desc-box {
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            font-size: 0.95em;
+            text-align: left;
+            line-height: 1.6;
+        }
+
+        /* レーダーチャートのコンテナ */
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+            margin: 20px 0;
+        }
+
+        /* 相性診断エリア */
+        .partner-area {
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 2px dashed #ddd;
+        }
+        .partner-title { font-size: 1.1em; font-weight: bold; color: #555; margin-bottom: 10px; }
+        .partner-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            background: #fff5f5;
+            padding: 10px;
+            border-radius: 10px;
+        }
+        .partner-img { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; border: 2px solid #e74c3c; }
+        .partner-name { font-weight: bold; font-size: 1.1em; }
+
+        /* ボタンの色 */
+        .share-btn { background-color: #000; } /* Xの黒 */
+        .save-btn { background-color: #27ae60; } /* 保存の緑 */
+        .retry-btn { background-color: #95a5a6; } /* リトライのグレー */
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="start-screen">
+        <h1>配信者タイプ診断</h1>
+        <p>性格・行動パターンから、あなたが<br>「どんな配信者になるか」を分析！</p>
+        <img src="images/phgr.png" class="result-img" alt="トップ画像" style="border:none; max-width:200px;">
+        <p style="font-size:0.8em; color:#666;">全16タイプ / 浮世絵イラスト付き</p>
+        <button class="btn" onclick="startDiagnosis()">診断を始める</button>
+    </div>
+
+    <div id="question-screen" class="hidden">
+        <div style="margin-bottom:20px; font-weight:bold; color:#aaa;" id="progress">Q. 1 / 8</div>
+        <h2 id="question-text" style="min-height: 3em;">質問文</h2>
+        <button class="btn" onclick="answer('A')">Aの回答</button>
+        <button class="btn" onclick="answer('B')">Bの回答</button>
+    </div>
+
+    <div id="result-screen" class="hidden">
+        
+        <div id="capture-area" style="background-color: white; padding: 10px; border-radius: 10px;">
+            <p style="font-size:0.9em; color:#666; margin-bottom:5px;">あなたの配信者適性は…</p>
+            <div class="type-code" id="result-code">CODE</div>
+            <div class="type-name" id="result-name">タイプ名</div>
+            
+            <img id="result-image" src="" alt="結果画像" class="result-img">
+            
+            <div class="desc-box" id="result-desc">説明文</div>
+
+            <div class="chart-container">
+                <canvas id="radarChart"></canvas>
+            </div>
+
+            <div class="partner-area">
+                <div class="partner-title">🤝 最高のコラボ相手</div>
+                <div class="partner-box">
+                    <img id="partner-img" src="" class="partner-img" alt="相性相手">
+                    <div>
+                        <div style="font-size:0.8em; color:#666;">このタイプと組めば最強！</div>
+                        <div class="partner-name" id="partner-name">相手の名前</div>
+                    </div>
+                </div>
+            </div>
+            <p style="font-size:0.7em; color:#ccc; margin-top:20px;">#配信者タイプ診断</p>
+        </div>
+
+        <div style="margin-top: 20px;">
+            <button class="btn save-btn" onclick="saveResultImage()">📸 診断書を保存する</button>
+            <button class="btn share-btn" onclick="shareTwitter()">𝕏 でポストする</button>
+            <button class="btn retry-btn" onclick="location.reload()">もう一度診断する</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- データ設定（全16タイプ + パラメータ + 相性） ---
+    // stats: [トーク, 企画, ノリ, 知性, 愛嬌] (0~5段階)
+    // partner: 相性の良いタイプのコード
+    const types = {
+        "PHGR": { name: "熱血プロデューサー", desc: "企画屋。大型コラボを主催し、場を仕切るリーダー。裏方作業も厭わない情熱家。", img: "phgr.png", stats: [4, 5, 4, 4, 3], partner: "CLSR" },
+        "PHGF": { name: "お祭り隊長", desc: "その場のノリで凸待ちや逆凸を始める行動力お化け。台風のようなエネルギーを持つ。", img: "phgf.png", stats: [5, 3, 5, 2, 4], partner: "PLGR" },
+        "CHGR": { name: "盛り上げムードメーカー", desc: "コラボに一人は欲しい、ガヤとツッコミの天才。空気を読む速度が異常に速い。", img: "chgr.png", stats: [5, 2, 5, 3, 4], partner: "PLSF" },
+        "CHGF": { name: "愛され破天荒", desc: "遅刻やポカも許される、天性の愛されキャラ。計算か天然か誰にも分からない。", img: "chgf.png", stats: [3, 1, 5, 1, 5], partner: "PHSR" },
+        "CLGR": { name: "王道アイドル", desc: "毎日決まった時間の「おはよう」ファンサも完璧な優等生で、炎上リスクが低い。", img: "clgr.png", stats: [3, 3, 2, 4, 5], partner: "PHGF" },
+        "CHSR": { name: "ガチ恋製造機", desc: "一対一の距離感が近く、コメント読みが神レベル。リスナーを沼らせる達人。", img: "chsr.png", stats: [4, 3, 3, 3, 5], partner: "PHSF" },
+        "CLSR": { name: "清楚な隣人", desc: "派手さはないが、生活の一部になるような安心感がある。実家のような配信。", img: "clsr.png", stats: [3, 2, 2, 4, 4], partner: "PHGR" },
+        "CHSF": { name: "小悪魔ファンタジスタ", desc: "気まぐれでファンを振り回すが、そこが良いと言われる。掴みどころがない天才。", img: "chsf.png", stats: [4, 4, 4, 3, 5], partner: "PLSR" },
+        "PHSR": { name: "孤高のRTA走者", desc: "コメントも読まずに記録を狙う。叫び声がデカイが、プレイへの真剣さは本物。", img: "phsr.png", stats: [2, 4, 5, 3, 1], partner: "CHGF" },
+        "PLSR": { name: "修行僧・作業厨", desc: "裏作業や整地を延々と垂れ流す。寝落ち枠としても人気で、忍耐力がカンスト。", img: "plsr.png", stats: [1, 2, 1, 4, 2], partner: "CHSF" },
+        "PHSF": { name: "狂気のエンターテイナー", desc: "誰もやらない縛りプレイや奇抜な検証動画を出す。思考回路が宇宙。", img: "phsf.png", stats: [3, 5, 5, 5, 2], partner: "CHSR" },
+        "PLSF": { name: "マイペース芸術家", desc: "絵やモデリングなど、技術力がすごいが配信頻度はレア。作品で語るタイプ。", img: "plsf.png", stats: [1, 4, 2, 5, 2], partner: "CHGR" },
+        "CLGF": { name: "深夜のコンビニ店員", desc: "コラボでもボソボソ喋るが、ワードセンスが鋭く中毒性が高い。", img: "clgf.png", stats: [2, 2, 2, 4, 3], partner: "PLGF" },
+        "PLGR": { name: "先生・解説者", desc: "落ち着いたトーンで、ゲームや知識を解説してくれる知性派。信頼が厚い。", img: "plgr.png", stats: [3, 3, 1, 5, 2], partner: "PHGF" },
+        "CLSF": { name: "虚無・シュール枠", desc: "何も喋らない時間が長くても成立する、独特な世界観の持ち主。なぜか人が集まる。", img: "clsf.png", stats: [1, 1, 1, 3, 5], partner: "CLGR" },
+        "PLGF": { name: "猫", desc: "完全に気まぐれ。存在しているだけで偉いと全肯定される。言葉はいらない。", img: "plgf.png", stats: [1, 1, 3, 1, 5], partner: "CLGF" }
+    };
+
+    // 質問データ
+    const questions = [
+        { text: "会話をしている時のあなたはどっち？", a: "自分の話を面白おかしく話すのが好き", b: "相手の話を聞いてリアクションする方が好き", axis: "PC" },
+        { text: "SNSで嬉しいときは？", a: "渾身の写真や作品にいいねがついた時", b: "リプライでフォロワーと会話が弾んだ時", axis: "PC" },
+        { text: "家の中に虫が出た！あなたのリアクションは？", a: "「うわぁぁぁ！！」と大声で叫んで逃げる", b: "無言でティッシュを取りに行き、冷静に対処", axis: "HL" },
+        { text: "休日の過ごし方、理想なのは？", a: "テーマパークやフェスに行く", b: "カフェや家でゆっくり読書・映画鑑賞", axis: "HL" },
+        { text: "服を買いに行く時、どうする？", a: "一人で気兼ねなくパパッと回りたい", b: "友達と相談しながら回りたい", axis: "SG" },
+        { text: "仕事や課題でトラブル発生。まずどうする？", a: "自分でなんとか解決策を調べる", b: "すぐに周りの人に「助けて」と言う", axis: "SG" },
+        { text: "目覚まし時計の設定は？", a: "起きる時間に1回だけセットする", b: "5分おきにスヌーズで何回もセットする", axis: "RF" },
+        { text: "旅行の荷造り、いつやる？", a: "前日までに完璧にする", b: "当日の朝までに終わればいい", axis: "RF" }
+    ];
+
+    let currentQuestionIndex = 0;
+    let scores = { P:0, C:0, H:0, L:0, S:0, G:0, R:0, F:0 };
+    let myChart = null; // グラフ格納用
+
+    function startDiagnosis() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('question-screen').classList.remove('hidden');
+        showQuestion();
+    }
+
+    function showQuestion() {
+        const q = questions[currentQuestionIndex];
+        document.getElementById('progress').innerText = `Q. ${currentQuestionIndex + 1} / ${questions.length}`;
+        document.getElementById('question-text').innerText = q.text;
+        const buttons = document.querySelectorAll('#question-screen .btn');
+        buttons[0].innerText = q.a;
+        buttons[1].innerText = q.b;
+    }
+
+    function answer(choice) {
+        const q = questions[currentQuestionIndex];
+        const axis = q.axis;
+        if (choice === 'A') scores[axis[0]]++;
+        else scores[axis[1]]++;
+
+        currentQuestionIndex++;
+        if (currentQuestionIndex < questions.length) {
+            showQuestion();
+        } else {
+            showResult();
+        }
+    }
+
+    function showResult() {
+        const typeP_C = scores.P >= scores.C ? 'P' : 'C';
+        const typeH_L = scores.H >= scores.L ? 'H' : 'L';
+        const typeS_G = scores.S >= scores.G ? 'S' : 'G';
+        const typeR_F = scores.R >= scores.F ? 'R' : 'F';
+        
+        const finalType = typeP_C + typeH_L + typeS_G + typeR_F;
+        const resultData = types[finalType];
+
+sendLogToGas(finalType, resultData.name);
+   
+        
+        // 画面切り替え
+        document.getElementById('question-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+
+        // テキスト・画像反映
+        document.getElementById('result-code').innerText = finalType;
+        document.getElementById('result-name').innerText = resultData.name;
+        document.getElementById('result-desc').innerText = resultData.desc;
+        document.getElementById('result-image').src = "images/" + resultData.img;
+
+        // 相性診断の反映
+        const partnerCode = resultData.partner;
+        const partnerData = types[partnerCode];
+        document.getElementById('partner-name').innerText = partnerData.name;
+        document.getElementById('partner-img').src = "images/" + partnerData.img;
+
+        // レーダーチャートの描画
+        drawChart(resultData.stats);
+    }
+
+    // Chart.jsでグラフを描く関数
+    function drawChart(statsData) {
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        
+        // 前のグラフがあれば消す（バグ防止）
+        if (myChart) {
+            myChart.destroy();
+        }
+
+        myChart = new Chart(ctx, {
+            type: 'radar',
+            data: {
+                labels: ['トーク', '企画力', 'ノリ', '知性', '愛嬌'],
+                datasets: [{
+                    label: '配信者ステータス',
+                    data: statsData,
+                    backgroundColor: 'rgba(52, 152, 219, 0.2)',
+                    borderColor: 'rgba(52, 152, 219, 1)',
+                    borderWidth: 2,
+                    pointBackgroundColor: 'rgba(52, 152, 219, 1)'
+                }]
+            },
+            options: {
+                scales: {
+                    r: {
+                        angleLines: { display: true },
+                        suggestedMin: 0,
+                        suggestedMax: 5,
+                        ticks: { stepSize: 1 } // 目盛りを1刻みに
+                    }
+                },
+                plugins: {
+                    legend: { display: false } // 凡例を消す
+                }
+            }
+        });
+    }
+
+    // 画像として保存する関数 (html2canvas使用)
+    function saveResultImage() {
+        const captureElement = document.getElementById('capture-area');
+        
+        // ユーザーへのフィードバック（保存中...）
+        const originalText = document.querySelector('.save-btn').innerText;
+        document.querySelector('.save-btn').innerText = "生成中...";
+
+        html2canvas(captureElement, {
+            useCORS: true, // 画像の読み込み許可
+            scale: 2       // 高画質にする
+        }).then(canvas => {
+            const link = document.createElement('a');
+            link.href = canvas.toDataURL('image/png');
+            link.download = 'haishin_type_result.png';
+            link.click();
+            document.querySelector('.save-btn').innerText = originalText;
+        }).catch(err => {
+            alert("画像の保存に失敗しました。ブラウザのセキュリティ制限の可能性があります。");
+            document.querySelector('.save-btn').innerText = originalText;
+        });
+    }
+
+    function shareTwitter() {
+        const typeName = document.getElementById('result-name').innerText;
+        const text = `私の配信者タイプは【${typeName}】でした！\nあなたの才能や相性の良い相手も診断します。\n\n#配信者タイプ診断`;
+        const url = window.location.href;
+        window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
+    }
+
+// --- データ収集機能 ---
+    function sendLogToGas(typeCode, typeName) {
+        // ★ここにGASのURLを貼り付ける（""は消さないで！）
+        const ENDPOINT_URL = "https://script.google.com/macros/s/AKfycbyD41kmuJ3Nxu2751zwV7w2oRuN_3M6fvS2_EXYbQpJarUK4t1zWB9__gYKrHgc2CQ/exec";
+
+        const data = {
+            typeCode: typeCode,
+            typeName: typeName
+        };
+
+        // GASにデータを送信（no-corsモードで送るのがコツです）
+        fetch(ENDPOINT_URL, {
+            method: "POST",
+            mode: "no-cors", 
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        }).then(response => {
+            console.log("データ送信完了");
+        }).catch(error => {
+            console.error("送信エラー:", error);
+        });
+    }
+
+</script>
+
+</body>
+</html>
